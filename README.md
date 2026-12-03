@@ -69,6 +69,69 @@ npm run dev
 | 评价报告 | `assessment_report` | 报告档案 | 报告标题、监测周期、评价海域 |
 | 协作单位 | `cooperation_unit` | 协作档案 | 单位名称、协作内容、协作周期 |
 
+## 沉积检出状态核验与解除关注（pollution_p81 / T6 断面）
+
+针对「沉积分析把未采样、待实验、有检测限的未检出混为零值」的问题，新增了一条跨
+`sediment_analysis`（沉积物证据）与 `pollution_source`（污染源排查单）的核验-回执-
+解除-续办工作流，领域逻辑集中在 `backend/app/services/release.py`，接口在
+`backend/app/routers/release.py`（前缀 `/api/release`），前端工作台为
+`frontend/src/views/ReleaseReviewView.vue`（导航「沉积物核验解除」，路由
+`/release-review`），并在「沉积物分析」「污染源排查」两个模块页内嵌核验面板。
+
+### 核验规则
+
+- 检出状态分为 `未采样 / 待实验 / 有效未检出 / 未检出（检测限无效）/ 检出 / 超限`；
+  只有**同一断面 + 同一深度层 + 同一目标物**且携带**有效检测限数值与单位**的未检出
+  才标记为 `有效未检出`、`证据采信=true`。
+- 已采样但没有结果（待分析/分析中/待测）一律为 `待实验`，不计作零；未检出但缺检测限
+  的记录不能作证。
+- 数据按复合 scope（如 `T6|深层|Cd`）归集版本：实验室补报形成新版本（V2 超限），
+  旧版本只标记 `被新版本替代`，其检测限、检测结论、采样出处（样品编号/位置/采样人/
+  日期/方式）原样保留。
+- 邻断面（如 T7）即使样品编号相同也进入 `excluded_controls` 并给出排除原因，不能为
+  `pollution_p81` 签发回执或支撑解除。
+- 解除申请是原单（`APP-P81-T6-001`，状态「已发出待签定 / 受理中」）；续办
+  （`POST /api/release/applications/{app_no}/continue`）挂接原单：
+  - `decision=narrow`：只把仍有有效依据的深度纳入缩小后的解除范围（T6 浅层先行划出，
+    生成 `CARVE-P81-S-01`）；请求含无依据深度（如补报超限后的深层）会被拒绝；
+  - `decision=hold`：整案留在核查中；
+  - 未纳入解除的深度生成复查指派 `RC-P81-D-001`，负责人取自 `release_staff`
+    责任人名册中的「授权复检负责人」**孙复检**（STF-RC-01），工单可回查 V1/V2 全部
+    据证版本。续办不改变原申请的待签定/受理状态。
+
+### 主要接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/release/cases` | 解除关注排查单列表与各深度当前结论 |
+| GET | `/api/release/cases/{case_code}` | 详情：核验矩阵、对照记录、回执/申请/续办/划出/复查指派、三结论 |
+| GET | `/api/release/verification?case_code=pollution_p81` | 断面×深度×目标物核验矩阵 |
+| GET | `/api/release/overview` | 沉积物模块三态核验总览（模块页面板用） |
+| GET | `/api/release/staff` | 回执/排查/复检/签定责任人名册 |
+| POST | `/api/release/evidence` | 登记报告（`{values, operator}`）；同 scope 自动版本化，按报告编号幂等 |
+| POST | `/api/release/cases/{code}/receipts` | 值班员签发解除关注用样本回执（可指定报告编号） |
+| POST | `/api/release/cases/{code}/lift-applications` | 凭回执提交整断面解除申请（原单幂等） |
+| POST | `/api/release/applications/{app_no}/continue` | 原单续办（`decision=narrow|hold`、`depths`、`receipt_no`） |
+| POST | `/api/release/applications/{app_no}/sign` | 签定收尾（签定后划出工单正式退出关注） |
+
+### 一键场景核验
+
+脚本用标准库 urllib 驱动真实 HTTP，按任务时序走完「T6 浅/深有效未检出 → T7 同号
+对照 → 回执 → 整断面申请 → 深层 V2 超限补报 → 原单续办缩小浅层」，并断言 25 项
+业务规则（含跨断面排除、深层拒入、原单仍受理、孙复检负责、旧版本保留）：
+
+```bash
+cd backend
+./.venv/bin/python scripts/scenario_walkthrough.py http://127.0.0.1:8000
+```
+
+前端「一键演练 pollution_p81 全流程」按钮（`src/api/scenario.ts`）编排同一组载荷。
+
+> 路由注意：`/api/release`、`/api/analysis`、`/api/stats` 等固定前缀路由已在
+> `app/routers/__init__.py` 中排在通用资源路由 `resource` 之前注册——否则
+> `/api/{module}/{entry_id}`（`entry_id:int`）会抢先匹配 `/api/analysis/dashboard`
+> 这类两段式路径并返回 422。前端 `npm run build`（vue-tsc 严格检查）现已通过。
+
 ## 约定
 
 - 全部模块共享`frontend/src/views/WorkbenchView.vue|tsx`和一套资源路由。

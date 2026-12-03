@@ -14,6 +14,10 @@
         </button>
       </div>
     </header>
+    <!-- 沉积物分析：沉积检出状态核验面板 -->
+    <SedimentVerifyPanel v-if="meta.key === 'sediment_analysis'" />
+    <!-- 污染源排查：解除关注核验与样本回执摘要（进入完整工作台） -->
+    <ReleaseCasePanel v-if="meta.key === 'pollution_source'" case-code="pollution_p81" />
     <!-- 跨模块数据看板: 仅特定模块展示 -->
     <div v-if="meta.key === 'station_register'" class="dashboard-panel">
       <h3 class="dash-title">海洋监测数据看板</h3>
@@ -149,6 +153,8 @@
 
 <script setup lang="ts">
 import { useWorkbench } from '@/composables/useWorkbench'
+import SedimentVerifyPanel from '@/components/SedimentVerifyPanel.vue'
+import ReleaseCasePanel from '@/components/ReleaseCasePanel.vue'
 
 const props = defineProps<{ moduleKey: string }>()
 
@@ -174,6 +180,7 @@ const {
   openCreate,
   submitCreate,
   runAction,
+  reload,
 } = useWorkbench(props.moduleKey)
 </script>
 

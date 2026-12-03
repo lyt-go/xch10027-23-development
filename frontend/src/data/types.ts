@@ -152,3 +152,41 @@ export type DependencyMap = {
     role: string
   }>
 }
+
+/** 通用业务行：各模块记录以中文字段为主，允许任意业务键。 */
+export type EntryRow = Record<string, any> & {
+  id?: number | string
+  status?: string
+}
+
+export type PageResult<T = EntryRow> = {
+  items: T[]
+  total: number
+  page?: number
+  size?: number
+}
+
+export type ActionResult = {
+  ok: boolean
+  message: string
+  entry?: EntryRow | null
+}
+
+export type OverviewResult = {
+  cards: { label: string; value: number }[]
+  modules: { name: string; created: number; pending: number; abnormal: number }[]
+}
+
+/** 工作台模块元数据（src/data/modules.ts）。 */
+export type ModuleMeta = {
+  key: string
+  name: string
+  entity: string
+  desc: string
+  fields: string[]
+  statuses: string[]
+  actions: string[]
+  hold: unknown
+  actionTargets: Record<string, string>
+  metrics: string[]
+}
